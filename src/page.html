@@ -126,7 +126,7 @@
   <div class="container">
     <h1>ASCE 7-22 Roof Components &amp; Cladding Wind Pressure Calculator</h1>
     <p style="text-align:center; font-style: italic; color: #666; margin-top: -10px;">
-      Gable and hip roofs, 0° to 45° · h ≤ 60 ft · Figs. 30.3-2A to 30.3-2G · v2.0
+      Gable and hip roofs, 0° to 45° · h ≤ 60 ft · Figs. 30.3-2A to 30.3-2G · v2.1
     </p>
 
     <div class="scope">
@@ -222,7 +222,8 @@
       const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
       function read() {
-        const slope = +$('roofSlope').value;
+        // An empty slope box is not a flat roof: Number('') is 0, so it is read as NaN here and refused below.
+        const rawSlope = $('roofSlope').value.trim(), slope = rawSlope === '' ? NaN : +rawSlope;
         const theta = $('slopeUnit').value === 'pitch' ? CCWind.slopeToDeg(slope) : slope;
         const least = +$('leastDim').value, other = +$('planLength').value;
         return { V: +$('windSpeed').value, exposure: $('exposure').value, enclosure: $('buildingType').value, roofType: $('roofType').value, theta,
@@ -250,13 +251,16 @@
         $('tableTitle').innerHTML = 'Design Pressures by Roof Zone, A = ' + inp.A + ' sq ft (Eq. 30.3-1)';
         const rowOf = (label, gcp, p) => '<tr><td class="zone-cell">' + label + '</td><td class="num">' + sgn(gcp, 2) + '</td><td class="num">' + sgn(p.strength) +
           (p.minGoverns ? ' <span class="min">min.</span>' : '') + '</td><td class="num">' + sgn(p.asd) + '</td></tr>';
+        // Only the zones that have area on this roof get a row. A zone of the figure that the roof is too narrow to
+        // contain is named in a flag instead: its pressure is lower than any that applies, so it is not offered.
+        const shown = Object.keys(r.zones).filter(k => r.zonesPresent[k]);
         let rows = rowOf('All zones, downward', r.gcp.pos, r.pos);
-        for (const k of Object.keys(r.zones)) rows += rowOf(ZNAME[k] + ' \u2014 ' + names[k] + ', uplift', r.gcp[k], r.zones[k]);
+        for (const k of shown) rows += rowOf(ZNAME[k] + ' \u2014 ' + names[k] + ', uplift', r.gcp[k], r.zones[k]);
         $('zoneRows').innerHTML = rows;
         const flags = [];
-        if (r.pos.minGoverns || Object.values(r.zones).some(z => z.minGoverns)) flags.push('<b>min.</b> The 16 psf minimum of Sec. 30.2.2 governs (9.6 psf at ASD).');
+        if (r.pos.minGoverns || shown.some(k => r.zones[k].minGoverns)) flags.push('<b>min.</b> The 16 psf minimum of Sec. 30.2.2 governs (9.6 psf at ASD).');
         if (r.unconfirmed.length) flags.push('The ' + r.unconfirmed.map(k => ZNAME[k]).join(' and ') + ' curve for this figure was read from the printed figure and has not been checked against a second source. Confirm against ' + r.fig + ' before relying on it for areas above 10 sq ft.');
-        if (r.geometry.layout === 'lowslope' && !r.geometry.hasInterior) flags.push("The building is narrower than 2.4h, so there is no Zone 1' on this roof. The Zone 1' row is shown for reference only.");
+        for (const note of CCWind.absentNote(r)) flags.push(note);
         if (inp.theta <= 7 && inp.theta > 3) flags.push('A monoslope roof steeper than 3\u00b0 uses Fig. 30.3-5A, which is not in this tool. Gable and hip roofs at this slope use Fig. 30.3-2A as shown.');
         $('flags').innerHTML = flags.map(f => '<div class="flag">' + f + '</div>').join('');
         $('diagram').innerHTML = CCWindDiagram.roofPlan(r, { px: 520 });
@@ -266,7 +270,7 @@
         $('ewaHead').innerHTML = '<tr><th>Zone</th>' + AREAS.map(a => '<th>' + a + ' SF</th>').join('') + '</tr>';
         const all = AREAS.map(A => CCWind.roof(Object.assign({}, inp, { A })));
         $('ewaRows').innerHTML = '<tr><td class="zone-cell">Downward</td>' + all.map(x => '<td class="num">' + sgn(x.pos.asd) + '</td>').join('') + '</tr>' +
-          Object.keys(r.zones).map(k => '<tr><td class="zone-cell">' + ZNAME[k] + ', ' + names[k].split(',')[0] + '</td>' + all.map(x => '<td class="num">' + sgn(x.zones[k].asd) + '</td>').join('') + '</tr>').join('');
+          shown.map(k => '<tr><td class="zone-cell">' + ZNAME[k] + ', ' + names[k].split(',')[0] + '</td>' + all.map(x => '<td class="num">' + sgn(x.zones[k].asd) + '</td>').join('') + '</tr>').join('');
         box.style.display = 'block';
       }
 

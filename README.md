@@ -31,21 +31,31 @@ buildings, buildings over 60 ft, rooftop equipment, tornado loads (Chapter 32).
 - Not less than 16 psf either way at strength level (Sec. 30.2.2). ASD = 0.6 × strength.
 - Zone width a = lesser of 10% of the least horizontal dimension and 0.4 h, not less than 4% of that dimension or 3 ft.
   The low-slope figure (30.3-2A) is laid out from h instead: edge strip 0.6 h, corner L 0.6 h by 0.2 h, Zone 1′ beyond 1.2 h.
+- A zone gets a row only if it has area on the roof. The 0.6 h edge strips meet on a low-slope roof 1.2 h wide or less,
+  so such a roof has no Zone 1 (and none has a Zone 1′ unless it is wider than 2.4 h); a hip roof needs more than 4a of
+  width, and a gable roof up to 27° more than 2a, to have a Zone 1. The page says which zones are missing and why.
+- The roof slope must be entered. An empty slope box is an error, not a flat roof.
 
 ### Example
 
 V = 160 mph, Exposure C, enclosed, h = 30 ft, slope 3°, A = 10 sq ft: K<sub>h</sub> = 0.981, q<sub>h</sub> = 64.26 psf, and at
-strength level Zone 1′ = −59.0, Zone 1 = −102.7, Zone 2 = −135.5, Zone 3 = −184.6 psf.
+strength level Zone 1′ = −59.0, Zone 1 = −102.7, Zone 2 = −135.5, Zone 3 = −184.6 psf. Which of these apply depends on
+the plan: at 100 × 50 ft there is no Zone 1′ (50 ft is less than 2.4 h = 72 ft), and at 60 × 20 ft there is no Zone 1
+either (20 ft is less than 1.2 h = 36 ft), so the least uplift on that roof is the Zone 2 value.
 
 ## How sure are the numbers
 
-`test/cc-wind.test.js` pins 163 values: K<sub>z</sub> against Table 26.10-1, the wall and roof baselines, and GC<sub>p</sub> for every figure.
+`test/cc-wind.test.js` has 293 checks: K<sub>z</sub> against Table 26.10-1, the wall and roof baselines, GC<sub>p</sub> for
+every figure, which zones exist on narrow roofs, and the inputs that are refused. `test/cc-wind-diagram.test.js` has 48
+more: it reads the zone drawing back from its SVG and compares it, point by point, with the plan of the figure.
 
-Every GC<sub>p</sub> line was checked three ways: against the printed ASCE 7-22 figures (Figs. 30.3-1 and 30.3-2A to 2G), against the equations in the commentary (Tables C30.3-1 to C30.3-8), and by back-calculating the 2024 IRC Table R301.2.1(1), which is computed from the same figures. The test file reproduces 55 printed IRC values to within 0.1 psf across every gable and hip figure.
+Every GC<sub>p</sub> line was checked against the printed ASCE 7-22 figures (Figs. 30.3-1 and 30.3-2A to 2G) and against the equations in the commentary (Tables C30.3-1 to C30.3-9, as corrected by ASCE 7-22 Errata 1 of 20 September 2024). The gable and hip lines above 7° (Figs. 30.3-2B to 2G) were also checked by back-calculating the 2024 IRC Table R301.2.1(1); the test file reproduces 67 printed IRC values to within 0.1 psf across those figures. That table covers 10 to 100 sq ft only, so it does not confirm where a line ends beyond 100 sq ft.
+
+The 2024 IRC table is **not** a check on Fig. 30.3-2A. Its "Gable roof 0 to 7 degrees" block reaches the figure's 500 sq ft values at 100 sq ft, so above 10 sq ft it prints less uplift than Fig. 30.3-2A and Table C30.3-2 give (Zone 3 at 100 sq ft and 180 mph: −46.8 psf printed, −68.7 psf from the figure). This calculator follows the figure, and a test fails if the low-slope lines are changed to match the IRC block.
 
 The zone layouts were checked against the plan views in the same figures: the low-slope layout set by h; the gable layout up to 27° (rake strips and a 2a ridge band in Zone 2, Zone 3 at the ridge ends); the gable layout above 27° (rake strips in Zone 2, a x a corners in Zone 3, ridge in Zone 1); and the single hip layout (Zone 3 along the eaves, Zone 2 a each side of the hips and ridge).
 
-One figure was not among the pages checked: Fig. 30.4-1, walls of buildings over 60 ft. Its values are the long-standing ones (+0.9 to +0.6, Zone 4 −0.9 to −0.7, Zone 5 −1.8 to −1.0, 20 to 500 sq ft).
+One figure was not among the pages checked: Fig. 30.4-1, walls of buildings over 60 ft. Its values are the long-standing ones (+0.9 to +0.6, Zone 4 −0.9 to −0.7, Zone 5 −1.8 to −1.0, 20 to 500 sq ft). **Open:** ASCE 7-22 Errata 1 replaces the graph of Fig. 30.4-1, and in the replacement these wall lines leave their flat value at 10 sq ft, not 20. The values here are the larger ones between 10 and 500 sq ft. An engineer should confirm the figure before the engine's over-60 ft wall values are relied on (the roof calculator on this page does not use them).
 
 ## Files
 
@@ -57,8 +67,25 @@ One figure was not among the pages checked: Fig. 30.4-1, walls of buildings over
 | `src/page.html` | The page around them. |
 | `build.py` | `python build.py` writes `index.html`; `python build.py --check` fails if it is stale. |
 | `test/cc-wind.test.js` | `node test/cc-wind.test.js` |
+| `test/cc-wind-diagram.test.js` | `node test/cc-wind-diagram.test.js` |
 
 ## Changelog
+
+**v2.1** (engine 1.2.0, drawing 1.1.0)
+- Fixed: a low-slope roof 1.2 h wide or less has no Zone 1, but the page listed a Zone 1 "field" pressure for it, which
+  is about a quarter less uplift than the Zone 2 value that applies across such a roof. Zones with no area on the roof
+  are no longer listed in the tables or the legend, and a flag says which are missing. The same for narrow hip and
+  gable roofs.
+- Fixed: the low-slope drawing cut the Zone 3 corner legs along the long edges to half the roof width. On a 60 × 20 ft
+  roof with h = 30 ft they were drawn 10 ft long instead of 18 ft, and the "0.6h = 18 ft" dimension line was 10 ft
+  long. Each measure is now held to half of the dimension it runs along, and dimension lines are drawn to scale or
+  left out.
+- Fixed: a missing or non-numeric roof slope was not refused. The engine read it as the 27° to 45° gable figure (or as
+  0°), and the page read an empty slope box as a flat roof. Both now stop with an error. Wall pressures computed
+  without a slope no longer take the 10% reduction of Fig. 30.3-1.
+- Fixed: the engine accepted any roof shape at 7° or less, including a monoslope roof between 3° and 7°. Shapes it
+  does not cover are refused at every slope.
+- Corrected: the 2024 IRC table is not a check on Fig. 30.3-2A (see above).
 
 **v2.0**
 - Fixed: K<sub>h</sub> in Exposure B below 30 ft. v1 held z at 30 ft (K<sub>h</sub> = 0.70); that floor belongs to the

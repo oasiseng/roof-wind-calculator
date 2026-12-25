@@ -45,7 +45,7 @@ either (20 ft is less than 1.2 h = 36 ft), so the least uplift on that roof is t
 
 ## How sure are the numbers
 
-`test/cc-wind.test.js` has 293 checks: K<sub>z</sub> against Table 26.10-1, the wall and roof baselines, GC<sub>p</sub> for
+`test/cc-wind.test.js` has 335 checks: K<sub>z</sub> against Table 26.10-1, the wall and roof baselines, GC<sub>p</sub> for
 every figure, which zones exist on narrow roofs, and the inputs that are refused. `test/cc-wind-diagram.test.js` has 48
 more: it reads the zone drawing back from its SVG and compares it, point by point, with the plan of the figure.
 

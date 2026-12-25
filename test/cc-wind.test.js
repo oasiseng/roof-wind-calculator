@@ -33,6 +33,54 @@ near('GCp wall + 500', w.gcp.pos, 0.7); near('GCp z4 500', w.gcp.z4, -0.8); near
 w = W.walls({ V: 85, exposure: 'B', h: 15, least: 30, theta: 5, A: 500 });
 ok('16 psf minimum governs', w.z4.minGoverns && w.z4.strength === -16 && Math.abs(w.z4.asd + 9.6) < 1e-9);
 
+// Review 03 wall cases, as reconciled with v1.2.0 (Review 08).
+// Review 03 found that walls() v1.1.0 read a missing or blank roof slope as a flat roof, which takes the 10% reduction
+// of Fig. 30.3-1: it returned +25.28 / -27.49 / -32.93 here instead of the unreduced +27.60 / -30.05 / -36.10. Review 03
+// proposed to refuse a missing slope. v1.2.0 computes without the reduction instead (cases R3 below), and that rule is
+// the one pinned here: with no slope, the pressures are those of a roof steeper than 10 degrees.
+for (const none of [undefined, null, '', 'abc', NaN]) {
+  let x = null; try { x = W.walls({ V: 115, exposure: 'C', h: 15, least: 50, A: 20, theta: none }); } catch (e) { x = null; }
+  const label = 'walls: theta ' + String(none === '' ? "''" : none);
+  ok(label + ' takes no reduction', !!x && x.slopeReduction === false && x.theta === null);
+  near(label + ' gives the unreduced Z5', x ? x.z5.strength : NaN, -36.10, 0.01);
+}
+// OPEN, engineer to decide: a slope given as a number outside 0 to 90 degrees. Review 03 refused it; v1.2.0 accepts it,
+// and a negative slope then takes the 10% reduction. Neither behavior is pinned here.
+w = W.walls({ V: 115, exposure: 'C', h: 15, least: 50, A: 20, theta: 0 });
+ok('walls: theta 0 accepted, reduction on', w.slopeReduction === true && w.theta === 0); near('walls: theta 0 Z5', w.z5.strength, -32.93, 0.01);
+w = W.walls({ V: 115, exposure: 'C', h: 15, least: 50, A: 20, theta: '5' }); ok('walls: numeric string accepted', w.slopeReduction === true && w.theta === 5);
+w = W.walls({ V: 115, exposure: 'C', h: 15, least: 50, A: 20, theta: 20 });
+near('walls: theta 20 +', w.pos.strength, 27.60, 0.01); near('walls: theta 20 Z4', w.z4.strength, -30.05, 0.01); near('walls: theta 20 Z5', w.z5.strength, -36.10, 0.01);
+w = W.walls({ V: 150, exposure: 'C', h: 100, least: 80, A: 20 });
+ok('walls: h > 60 ft needs no slope (Fig. 30.4-1 has no slope reduction)', w.method === 'allHeights' && w.theta === null && !w.slopeReduction);
+
+// Review case, worked by hand: 100 x 50 ft, h = 15 ft, Exposure B, theta 5, A = 20, sea level, Kzt 1, Kd 0.85.
+//   Kh = 2.41 (15/3280)^(2/7.5) = 0.5729; qh = 0.00256 x 0.5729 x V^2; GCp x 0.9 at A = 20: +0.8522 / -0.9422 / -1.1643
+//   V = 115: qh 19.396, p = +17.02 / -18.50 / -22.16, ASD +10.21 / -11.10 / -13.30
+//   V = 90:  qh 11.880, raw +10.42 / -11.33 / -13.57, all raised to the 16 psf minimum (9.6 ASD)
+w = W.walls({ V: 115, exposure: 'B', h: 15, least: 50, theta: 5, A: 20 });
+near('review B h15 V115 Kh', w.site.Kh, 0.5729, 0.0005); near('review qh', w.site.qh, 19.396, 0.01); near('review a', w.a, 5);
+near('review +', w.pos.strength, 17.02); near('review Z4', w.z4.strength, -18.50); near('review Z5', w.z5.strength, -22.16);
+near('review ASD +', w.pos.asd, 10.21); near('review ASD Z4', w.z4.asd, -11.10); near('review ASD Z5', w.z5.asd, -13.30);
+w = W.walls({ V: 90, exposure: 'B', h: 15, least: 50, theta: 5, A: 20 });
+near('review V90 raw +', w.pos.raw, 10.42); near('review V90 raw Z4', w.z4.raw, -11.33); near('review V90 raw Z5', w.z5.raw, -13.57);
+ok('review V90 minimum governs all three', w.pos.strength === 16 && w.z4.strength === -16 && w.z5.strength === -16 && Math.abs(w.z5.asd + 9.6) < 1e-9);
+// boundaries: the reduction applies at 10 degrees and below; Part 2 starts above 60 ft
+ok('walls theta 9.99 / 10 reduced, 10.01 not', W.walls({ V: 115, exposure: 'B', h: 15, least: 50, theta: 9.99, A: 20 }).slopeReduction && W.walls({ V: 115, exposure: 'B', h: 15, least: 50, theta: 10, A: 20 }).slopeReduction && !W.walls({ V: 115, exposure: 'B', h: 15, least: 50, theta: 10.01, A: 20 }).slopeReduction);
+near('walls theta 10.01 Z5', W.walls({ V: 115, exposure: 'B', h: 15, least: 50, theta: 10.01, A: 20 }).z5.strength, -24.30);
+w = W.walls({ V: 115, exposure: 'B', h: 60, least: 50, theta: 5, A: 20 }); ok('walls h 60 is Part 1', w.method === 'lowRise'); near('walls h 60 Z5', w.z5.strength, -32.08);
+// The three values at 60.01 ft pin the Fig. 30.4-1 wall lines as coded (flat up to 20 sq ft). A = 20 sq ft is where the
+// OPEN note on WALL_HIGH in cc-wind.js matters most: if those lines are changed to the Errata 1 graph, change these too.
+w = W.walls({ V: 115, exposure: 'B', h: 60.01, least: 50, theta: 5, A: 20 }); ok('walls h 60.01 is Part 2', w.method === 'allHeights');
+near('walls h 60.01 +', w.pos.strength, 25.77); near('walls h 60.01 Z4', w.z4.strength, -25.77); near('walls h 60.01 Z5', w.z5.strength, -47.25);
+// Published example (STRUCTURE magazine, Oct. 2022): V = 110 mph, Exposure B, h = 20 ft, elevation 897 ft -> qh Kd = 15.8 psf.
+// A 30 ft floor in Exposure B would give 17.6 psf.
+near('published qh Kd, B, h 20', W.walls({ V: 110, exposure: 'B', h: 20, least: 50, theta: 20, A: 10, elevation: 897 }).site.qh * 0.85, 15.8, 0.05);
+// Florida Building Code, Residential, 8th Ed. (2023) Table R301.2(2), 160 mph, 10 sq ft, h = 30 ft, Exposure C (table B value x 1.40):
+// +38.6 / -42.0 / -51.8 psf ASD.
+w = W.walls({ V: 160, exposure: 'C', h: 30, least: 50, theta: 20, A: 10 });
+near('FBC-R C +', w.pos.asd, 38.6, 0.2); near('FBC-R C Z4', w.z4.asd, -42.0, 0.2); near('FBC-R C Z5', w.z5.asd, -51.8, 0.2);
+
 // Walls, h > 60 ft (Fig. 30.4-1)
 w = W.walls({ V: 150, exposure: 'C', h: 100, least: 80, theta: 0, A: 20, z: 40 });
 ok('high method', w.method === 'allHeights' && !w.slopeReduction);
